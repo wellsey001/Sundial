@@ -51,4 +51,13 @@ class Prefs(ctx: Context) {
     var notify: Boolean
         get() = p.getBoolean("notify", true)
         set(v) = p.edit().putBoolean("notify", v).apply()
+
+    /** Optional Google Maps Platform key for place search and map images. */
+    var googleKey: String
+        get() = p.getString("googleKey", "") ?: ""
+        set(v) = p.edit().putString("googleKey", v.trim()).apply()
+
+    var askedLocation: Boolean
+        get() = p.getBoolean("askedLocation", false)
+        set(v) = p.edit().putBoolean("askedLocation", v).apply()
 }

@@ -72,6 +72,30 @@ class SettingsActivity : Activity() {
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
             ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2)
         })
+        general.addView(item("Google Maps key (optional)",
+            if (prefs.googleKey.isBlank()) "Not set: place search and maps use OpenStreetMap"
+            else "Set: place search and maps come from Google") {
+            val field = android.widget.EditText(this).apply {
+                setText(prefs.googleKey)
+                hint = "AIza…"
+                setSingleLine()
+                textSize = 14f
+            }
+            val box = vbox().apply {
+                setPadding(dp(22), dp(4), dp(22), 0)
+                addView(label("With a Google Maps Platform API key (Places API (New) and Maps Static API turned on), " +
+                    "location suggestions and map previews come from Google. Leave it empty to use OpenStreetMap, " +
+                    "which needs no key. Either way, tapping a map opens Google Maps.", 13f, Pal.sub, lines = 0)
+                    .apply { setPadding(0, 0, 0, dp(10)) })
+                addView(field)
+            }
+            AlertDialog.Builder(this).setTitle("Google Maps key")
+                .setView(box)
+                .setPositiveButton("Save") { _, _ -> prefs.googleKey = field.text.toString(); build() }
+                .setNeutralButton("Clear") { _, _ -> prefs.googleKey = ""; build() }
+                .setNegativeButton("Cancel", null)
+                .show()
+        })
         general.addView(item("Sync now", "Ask your accounts to fetch the latest events") {
             Cal.syncNow(this)
             Toast.makeText(this, "Syncing…", Toast.LENGTH_SHORT).show()

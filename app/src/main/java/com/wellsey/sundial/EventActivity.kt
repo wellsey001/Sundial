@@ -51,6 +51,15 @@ class EventActivity : Activity() {
     private lateinit var remindersBox: LinearLayout
     private lateinit var locationEdit: EditText
     private lateinit var notesEdit: EditText
+    private lateinit var suggestBox: LinearLayout
+    private lateinit var mapCard: MapCard
+    private val searchIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val mapIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val ui = android.os.Handler(android.os.Looper.getMainLooper())
+    private var settingLocation = false
+    private var searchToken = 0
+    private var mapToken = 0
+    private val searchRun = Runnable { searchPlaces() }
 
     private val repeats = listOf(
         null to "Does not repeat",
@@ -75,6 +84,7 @@ class EventActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 1) return
         if (Cal.hasPermission(this)) setup() else finish()
     }
 
@@ -244,6 +254,14 @@ class EventActivity : Activity() {
         locationEdit = edit("Add location", 16f, multi = false)
         notesEdit = edit("Add notes", 16f, multi = true)
         moreCard.addView(row(Icon.Kind.PIN, locationEdit, null, null))
+        suggestBox = vbox().apply { setPadding(dp(8), 0, dp(8), 0); visibility = View.GONE }
+        moreCard.addView(suggestBox, lp(MATCH, WRAP))
+        mapCard = MapCard(this).apply {
+            visibility = View.GONE
+            setOnClickListener { Places.openInMaps(this@EventActivity, locationEdit.text.toString().trim(), shown) }
+        }
+        moreCard.addView(mapCard, lp(MATCH, dp(150)).apply { setMargins(dp(10), dp(2), dp(10), dp(10)) })
+        if (!readOnly) wireLocationSearch()
         moreCard.addView(row(Icon.Kind.NOTES, notesEdit, null, null))
         body.addView(card(moreCard))
 
@@ -261,10 +279,148 @@ class EventActivity : Activity() {
         }
 
         titleEdit.setText(d.title)
+        settingLocation = true
         locationEdit.setText(d.location)
+        settingLocation = false
+        loadMap(d.location)
         notesEdit.setText(d.notes)
         allDaySwitch.isChecked = d.allDay
         setSkyContent(root)
+    }
+
+    // ---------------------------------------------------------------- location search + map
+
+    private fun wireLocationSearch() {
+        locationEdit.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (settingLocation) return
+                ui.removeCallbacks(searchRun)
+                ui.postDelayed(searchRun, 300)
+            }
+        })
+        locationEdit.setOnFocusChangeListener { _, focused ->
+            if (focused) {
+                // Knowing roughly where you are puts nearby places first. Asked once.
+                if (!prefs.askedLocation &&
+                    checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                ) {
+                    prefs.askedLocation = true
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 5)
+                }
+            } else {
+                hideSuggestions()
+                val t = locationEdit.text.toString().trim()
+                if (t != shownText) loadMap(t)
+            }
+        }
+        locationEdit.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        locationEdit.setOnEditorActionListener { v, _, _ ->
+            v.clearFocus()
+            getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(v.windowToken, 0)
+            true
+        }
+    }
+
+    /** The location text the map currently shows. */
+    private var shownText = ""
+
+    private fun searchPlaces() {
+        val q = locationEdit.text.toString().trim()
+        val t = ++searchToken
+        if (q.length < 3 || !locationEdit.hasFocus()) { hideSuggestions(); return }
+        searchIo.execute {
+            val found = Places.search(this, q)
+            ui.post { if (t == searchToken && locationEdit.hasFocus()) showSuggestions(found) }
+        }
+    }
+
+    private fun hideSuggestions() {
+        searchToken++
+        suggestBox.removeAllViews()
+        suggestBox.visibility = View.GONE
+    }
+
+    private fun showSuggestions(list: List<Place>) {
+        suggestBox.removeAllViews()
+        if (list.isEmpty()) { suggestBox.visibility = View.GONE; return }
+        for (p in list.take(5)) {
+            val r = dpf(14f)
+            val row = hbox().apply {
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = rounded(Pal.surface, r)
+                pressable(r)
+                setOnClickListener { pickPlace(p) }
+                layoutParams = lp(MATCH, WRAP).apply { bottomMargin = dp(6) }
+            }
+            row.addView(Icon(this, Icon.Kind.PIN, Pal.accent), lp(dp(20), dp(20)).apply { rightMargin = dp(12) })
+            val col = vbox()
+            col.addView(label(p.name.ifBlank { p.address }, 15f, Pal.text, bold = true))
+            if (p.name.isNotBlank() && p.address.isNotBlank()) {
+                col.addView(label(p.address, 12.5f, Pal.sub).apply { setPadding(0, dp(2), 0, 0) })
+            }
+            row.addView(col, lp(0, WRAP, 1f))
+            suggestBox.addView(row)
+        }
+        val credit = if (Places.usingGoogle(this)) "Results from Google" else "Results from OpenStreetMap"
+        suggestBox.addView(label(credit, 11f, Pal.faint).apply { setPadding(dp(6), 0, 0, dp(6)) })
+        if (suggestBox.visibility != View.VISIBLE) {
+            suggestBox.visibility = View.VISIBLE
+            suggestBox.staggerIn(this)
+        }
+    }
+
+    private fun pickPlace(p: Place) {
+        hideSuggestions()
+        settingLocation = true
+        locationEdit.setText(p.text)
+        locationEdit.setSelection(locationEdit.text.length)
+        settingLocation = false
+        locationEdit.clearFocus()
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(locationEdit.windowToken, 0)
+        val text = p.text
+        val t = ++mapToken
+        mapIo.execute {
+            val full = Places.resolve(this, p)
+            Places.remember(this, text, full)
+            showMapFor(text, full, t)
+        }
+    }
+
+    private fun loadMap(text: String) {
+        val t = ++mapToken
+        if (text.isBlank()) {
+            shownText = ""
+            mapCard.visibility = View.GONE
+            return
+        }
+        mapIo.execute {
+            val p = Places.find(this, text)
+            if (p == null) ui.post { if (t == mapToken) { mapCard.visibility = View.GONE; shownText = "" } }
+            else showMapFor(text, p, t)
+        }
+    }
+
+    /** Runs on the map thread: fetches the image, then shows it. */
+    private fun showMapFor(text: String, p: Place, token: Int) {
+        val w = (resources.displayMetrics.widthPixels - dp(76)).coerceAtLeast(dp(200))
+        val h = dp(150)
+        val bmp = Places.mapImage(this, p, w, h)
+        val google = Places.usingGoogle(this)
+        ui.post {
+            if (token != mapToken) return@post
+            if (bmp == null) { mapCard.visibility = View.GONE; return@post }
+            shownText = text
+            mapCard.show(p, bmp, google)
+        }
+    }
+
+    override fun onDestroy() {
+        ui.removeCallbacksAndMessages(null)
+        searchIo.shutdownNow()
+        mapIo.shutdownNow()
+        super.onDestroy()
     }
 
     private fun card(content: View): View {

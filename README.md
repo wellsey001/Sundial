@@ -9,6 +9,7 @@ A clean calendar app for Android. It reads and writes the calendars already on y
 - Month view with coloured event pills; swipe to change month, long-press a day to add an event
 - Week and day timelines: tap a time to add an event, long-press and drag to move one or to draw a new one
 - Search across titles, places and notes
+- Location suggestions as you type, with a map preview that opens Google Maps (OpenStreetMap by default, Google with your own API key)
 - Upcoming list for the next four months
 - Add, edit and delete events: all-day, repeats, reminders, location, notes
 - Delete just one repeat or the whole series
