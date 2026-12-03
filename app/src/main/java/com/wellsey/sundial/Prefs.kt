@@ -28,10 +28,24 @@ class Prefs(ctx: Context) {
         get() = p.getInt("mode", if (p.getBoolean("agenda", false)) 3 else 0)
         set(v) = p.edit().putInt("mode", v).apply()
 
-    /** Minutes before, -1 for none. */
-    var defaultReminder: Int
-        get() = p.getInt("defaultReminder", 10)
-        set(v) = p.edit().putInt("defaultReminder", v).apply()
+    /** Reminders (minutes before) that new timed events start with. */
+    var defaultReminders: List<Int>
+        get() {
+            val saved = p.getString("defaultReminders", null)
+            if (saved != null) return parse(saved)
+            // Older versions kept a single reminder
+            val old = p.getInt("defaultReminder", 10)
+            return if (old >= 0) listOf(old) else emptyList()
+        }
+        set(v) = p.edit().putString("defaultReminders", v.joinToString(",")).apply()
+
+    /** Reminders that new all-day events start with (900 = the day before at 9 AM). */
+    var defaultAllDayReminders: List<Int>
+        get() = parse(p.getString("defaultAllDayReminders", "900")!!)
+        set(v) = p.edit().putString("defaultAllDayReminders", v.joinToString(",")).apply()
+
+    private fun parse(s: String) = s.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it >= 0 }
+        .distinct().sortedDescending()
 
     /** Show reminder notifications. */
     var notify: Boolean

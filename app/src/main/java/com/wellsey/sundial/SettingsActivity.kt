@@ -61,15 +61,10 @@ class SettingsActivity : Activity() {
                     prefs.defaultCalendar = writable[which].id; dlg.dismiss(); build()
                 }.show()
         })
-        val reminderOpts = listOf(-1, 0, 5, 10, 15, 30, 60)
-        val reminderNames = listOf("None", "At the time", "5 minutes", "10 minutes", "15 minutes", "30 minutes", "1 hour")
-        val ri = reminderOpts.indexOf(prefs.defaultReminder).coerceAtLeast(0)
-        general.addView(item("Default reminder", reminderNames[ri]) {
-            AlertDialog.Builder(this).setTitle("Default reminder")
-                .setSingleChoiceItems(reminderNames.toTypedArray(), ri) { dlg, which ->
-                    prefs.defaultReminder = reminderOpts[which]; dlg.dismiss(); build()
-                }.show()
-        })
+        general.addView(defaultsItem("Default reminders", "For new events", ReminderOptions.timed, false,
+            prefs.defaultReminders) { prefs.defaultReminders = it })
+        general.addView(defaultsItem("All-day default reminders", "For new all-day events", ReminderOptions.allDay, true,
+            prefs.defaultAllDayReminders) { prefs.defaultAllDayReminders = it })
         general.addView(toggle("Reminder notifications",
             "If you also get reminders from another calendar app, turn its notifications off", prefs.notify) { on ->
             prefs.notify = on
@@ -158,6 +153,31 @@ class SettingsActivity : Activity() {
         row.pressable(dpf(14f))
         row.setOnClickListener { sw.toggle() }
         return row
+    }
+
+    /** A row that opens a tick-list of reminder times. */
+    private fun defaultsItem(title: String, hint: String, options: List<Int>, allDay: Boolean, current: List<Int>,
+                             save: (List<Int>) -> Unit): View {
+        val summary = if (current.isEmpty()) "None" else current.joinToString(", ") { ReminderOptions.label(this, it, allDay) }
+        return item(title, summary) {
+            val opts = (options + current.filter { it !in options }).distinct()
+            val checked = BooleanArray(opts.size) { opts[it] in current }
+            AlertDialog.Builder(this).setTitle(title)
+                .setMultiChoiceItems(opts.map { ReminderOptions.label(this, it, allDay) }.toTypedArray(), checked) { _, i, on ->
+                    checked[i] = on
+                }
+                .setPositiveButton("Save") { _, _ ->
+                    val picked = opts.filterIndexed { i, _ -> checked[i] }
+                    if (picked.size > ReminderOptions.MAX) {
+                        Toast.makeText(this, "Only the first ${ReminderOptions.MAX} were kept", Toast.LENGTH_SHORT).show()
+                    }
+                    save(picked.sortedDescending().take(ReminderOptions.MAX))
+                    build()
+                }
+                .setNegativeButton("Cancel", null)
+                .setOnDismissListener { }
+                .show()
+        }.also { it.contentDescription = "$title. $hint" }
     }
 
     private fun item(title: String, value: String, onClick: () -> Unit): View {

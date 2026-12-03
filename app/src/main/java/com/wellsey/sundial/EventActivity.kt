@@ -48,7 +48,7 @@ class EventActivity : Activity() {
     private lateinit var repeatNote: TextView
     private lateinit var calDot: View
     private lateinit var calText: TextView
-    private lateinit var reminderText: TextView
+    private lateinit var remindersBox: LinearLayout
     private lateinit var locationEdit: EditText
     private lateinit var notesEdit: EditText
 
@@ -61,7 +61,6 @@ class EventActivity : Activity() {
         "FREQ=MONTHLY" to "Every month",
         "FREQ=YEARLY" to "Every year",
     )
-    private val reminders = listOf(-1, 0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,7 +144,7 @@ class EventActivity : Activity() {
             allDay = allDay,
             start = start,
             end = finish,
-            reminder = if (allDay) -1 else prefs.defaultReminder,
+            reminders = (if (allDay) prefs.defaultAllDayReminders else prefs.defaultReminders).toMutableList(),
         )
         i.getStringExtra(Events.RRULE)?.takeIf { it.isNotEmpty() }?.let { d.rrule = it }
         d.calendarId = pickDefaultCalendar()
@@ -199,6 +198,11 @@ class EventActivity : Activity() {
             setOnCheckedChangeListener { _, on ->
                 if (on == d.allDay) return@setOnCheckedChangeListener
                 d.allDay = on
+                // Untouched defaults switch to the defaults for the other kind of event
+                val from = if (on) prefs.defaultReminders else prefs.defaultAllDayReminders
+                if (d.reminders.sortedDescending() == from.sortedDescending()) {
+                    d.reminders = (if (on) prefs.defaultAllDayReminders else prefs.defaultReminders).toMutableList()
+                }
                 if (on) {
                     d.start = d.start.toLocalDate().atStartOfDay()
                     d.end = d.end.toLocalDate().atStartOfDay()
@@ -231,8 +235,8 @@ class EventActivity : Activity() {
         calText = label("", 16f)
         calBox.addView(calText, lp(0, WRAP, 1f))
         metaCard.addView(row(Icon.Kind.CALENDAR, calBox, null) { pickCalendar() })
-        reminderText = label("", 16f)
-        metaCard.addView(row(Icon.Kind.BELL, reminderText, null) { pickReminder() })
+        remindersBox = vbox()
+        metaCard.addView(remindersBox, lp(MATCH, WRAP))
         body.addView(card(metaCard))
 
         // Location + notes
@@ -341,7 +345,37 @@ class EventActivity : Activity() {
         val cal = calendars.firstOrNull { it.id == d.calendarId }
         calText.text = cal?.name ?: "No calendar"
         calDot.background = rounded(cal?.color ?: Pal.faint, dpf(6f))
-        reminderText.text = reminderLabel(d.reminder)
+        showReminders()
+    }
+
+    private fun showReminders() {
+        remindersBox.removeAllViews()
+        d.reminders = d.reminders.filter { it >= 0 }.distinct().sortedDescending().toMutableList()
+        for ((i, m) in d.reminders.withIndex()) {
+            val remove = if (readOnly) null else Icon(this, Icon.Kind.CLOSE, Pal.sub).apply {
+                contentDescription = "Remove reminder"
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+                pressable(dpf(15f))
+                setOnClickListener {
+                    d.reminders.remove(m)
+                    showReminders()
+                }
+            }
+            val r = row(Icon.Kind.BELL, label(ReminderOptions.label(this, m, d.allDay), 16f), remove) { pickReminder(i) }
+            if (i > 0) (r as LinearLayout).getChildAt(0).visibility = View.INVISIBLE
+            remindersBox.addView(r)
+        }
+        if (readOnly) {
+            if (d.reminders.isEmpty()) remindersBox.addView(row(Icon.Kind.BELL, label("No reminders", 16f, Pal.sub), null))
+            return
+        }
+        if (d.reminders.size < ReminderOptions.MAX) {
+            val add = row(Icon.Kind.BELL, label(if (d.reminders.isEmpty()) "Add a reminder" else "Add another reminder",
+                16f, Pal.accent, bold = true), null) { pickReminder(-1) }
+            if (d.reminders.isNotEmpty()) (add as LinearLayout).getChildAt(0).visibility = View.INVISIBLE
+            remindersBox.addView(add)
+        }
     }
 
     private fun describeRule(rule: String?): String {
@@ -356,16 +390,6 @@ class EventActivity : Activity() {
         }
     }
 
-    private fun reminderLabel(m: Int): String = when {
-        m < 0 -> "No reminder"
-        m == 0 -> "At the time"
-        m % 10080 == 0 -> plural(m / 10080, "week") + " before"
-        m % 1440 == 0 -> plural(m / 1440, "day") + " before"
-        m % 60 == 0 -> plural(m / 60, "hour") + " before"
-        else -> plural(m, "minute") + " before"
-    }
-
-    private fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
 
     private fun pickDate(isStart: Boolean) {
         val cur = if (isStart) d.start else d.end
@@ -420,17 +444,71 @@ class EventActivity : Activity() {
             .show()
     }
 
-    private fun pickReminder() {
-        val opts = reminders.toMutableList()
-        if (d.reminder !in opts) opts += d.reminder
+    /** Adds a reminder ([index] = -1) or changes the one at [index]. */
+    private fun pickReminder(index: Int) {
+        val current = d.reminders.getOrNull(index)
+        val base = if (d.allDay) ReminderOptions.allDay else ReminderOptions.timed
+        val opts = base.filter { it == current || it !in d.reminders }.toMutableList()
+        if (current != null && current !in opts) opts.add(0, current)
+        val names = opts.map { ReminderOptions.label(this, it, d.allDay) } + "Custom…"
+        val choose = { m: Int ->
+            if (index >= 0 && index < d.reminders.size) d.reminders[index] = m
+            else if (m !in d.reminders) d.reminders += m
+            showReminders()
+        }
         AlertDialog.Builder(this)
-            .setTitle("Reminder")
-            .setSingleChoiceItems(opts.map { reminderLabel(it) }.toTypedArray(), opts.indexOf(d.reminder)) { dlg, which ->
-                d.reminder = opts[which]
-                refresh()
+            .setTitle(if (index < 0) "Add a reminder" else "Reminder")
+            .setSingleChoiceItems(names.toTypedArray(), if (current != null) opts.indexOf(current) else -1) { dlg, which ->
                 dlg.dismiss()
+                if (which < opts.size) choose(opts[which]) else customReminder(choose)
             }
             .show()
+    }
+
+    private fun numberPicker(min: Int, max: Int, value: Int, labels: Array<String>? = null) =
+        android.widget.NumberPicker(this).apply {
+            minValue = min
+            maxValue = max
+            if (labels != null) displayedValues = labels
+            this.value = value
+            wrapSelectorWheel = false
+        }
+
+    private fun customReminder(choose: (Int) -> Unit) {
+        val box = hbox(Gravity.CENTER).apply { setPadding(dp(16), dp(8), dp(16), 0) }
+        if (d.allDay) {
+            // N days before, then the time of day
+            val days = numberPicker(0, 28, 1)
+            box.addView(days)
+            box.addView(label("days before", 16f, Pal.text).apply { setPadding(dp(12), 0, 0, 0) })
+            AlertDialog.Builder(this)
+                .setTitle("Custom reminder")
+                .setView(box)
+                .setPositiveButton("Next") { _, _ ->
+                    TimePickerDialog(this, { _, h, min ->
+                        val m = ReminderOptions.allDayMinutes(days.value, LocalTime.of(h, min))
+                        if (m >= 0) choose(m)
+                        else Toast.makeText(this, "Reminders for all-day events must be before midnight on the day",
+                            Toast.LENGTH_LONG).show()
+                    }, 9, 0, DateFormat.is24HourFormat(this)).show()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        } else {
+            val units = arrayOf("minutes", "hours", "days", "weeks")
+            val sizes = intArrayOf(1, 60, 1440, 10080)
+            val amount = numberPicker(1, 99, 20)
+            val unit = numberPicker(0, units.size - 1, 0, units)
+            box.addView(amount)
+            box.addView(unit, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(12) })
+            box.addView(label("before", 16f, Pal.text).apply { setPadding(dp(12), 0, 0, 0) })
+            AlertDialog.Builder(this)
+                .setTitle("Custom reminder")
+                .setView(box)
+                .setPositiveButton("Add") { _, _ -> choose(amount.value * sizes[unit.value]) }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
     }
 
     private fun pickCalendar() {

@@ -59,8 +59,8 @@ class EventData(
     /** For all-day events this is the last day (inclusive). */
     var end: LocalDateTime = LocalDateTime.now(),
     var rrule: String? = null,
-    /** Minutes before, or -1 for no reminder. */
-    var reminder: Int = -1,
+    /** Reminders, in minutes before the start. */
+    var reminders: MutableList<Int> = mutableListOf(),
     var dtstart: Long = 0,
 )
 
@@ -236,7 +236,11 @@ object Cal {
             ctx.contentResolver.query(
                 Reminders.CONTENT_URI, arrayOf(Reminders.MINUTES),
                 "${Reminders.EVENT_ID}=?", arrayOf(id.toString()), "${Reminders.MINUTES} ASC",
-            )?.use { c -> if (c.moveToFirst()) d.reminder = c.getInt(0) }
+            )?.use { c ->
+                val list = ArrayList<Int>()
+                while (c.moveToNext()) list += c.getInt(0)
+                d.reminders = list.filter { it >= 0 }.distinct().sortedDescending().toMutableList()
+            }
         } catch (_: Exception) {
             return null
         }
@@ -307,10 +311,10 @@ object Cal {
                 d.id
             }
             cr.delete(Reminders.CONTENT_URI, "${Reminders.EVENT_ID}=?", arrayOf(id.toString()))
-            if (d.reminder >= 0) {
+            for (m in d.reminders.filter { it >= 0 }.distinct()) {
                 cr.insert(Reminders.CONTENT_URI, ContentValues().apply {
                     put(Reminders.EVENT_ID, id)
-                    put(Reminders.MINUTES, d.reminder)
+                    put(Reminders.MINUTES, m)
                     put(Reminders.METHOD, Reminders.METHOD_ALERT)
                 })
             }
