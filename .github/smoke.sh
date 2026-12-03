@@ -33,6 +33,7 @@ adb shell am force-stop $PKG
 adb shell pm grant $PKG android.permission.READ_CALENDAR
 adb shell pm grant $PKG android.permission.WRITE_CALENDAR
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION
 
 # Sample events, added through Sundial's own "add to calendar" screen (also tests saving)
 NOW=$(date +%s)
