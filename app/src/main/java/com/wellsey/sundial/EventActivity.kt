@@ -52,6 +52,9 @@ class EventActivity : Activity() {
     private lateinit var locationEdit: EditText
     private lateinit var notesEdit: EditText
     private lateinit var suggestBox: LinearLayout
+    private lateinit var formScroll: ScrollView
+    private lateinit var formBody: LinearLayout
+    private lateinit var locationCard: View
     private lateinit var mapCard: MapCard
     private val searchIo = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val mapIo = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -194,6 +197,8 @@ class EventActivity : Activity() {
         val body = vbox().apply { setPadding(dp(14), dp(4), dp(14), dp(32)) }
         scroll.addView(body, FrameLayout.LayoutParams(MATCH, WRAP))
         root.addView(scroll, lp(MATCH, 0, 1f))
+        formScroll = scroll
+        formBody = body
 
         // Title
         titleEdit = edit("Add title", 22f, multi = false).apply {
@@ -263,7 +268,8 @@ class EventActivity : Activity() {
         moreCard.addView(mapCard, lp(MATCH, dp(150)).apply { setMargins(dp(10), dp(2), dp(10), dp(10)) })
         if (!readOnly) wireLocationSearch()
         moreCard.addView(row(Icon.Kind.NOTES, notesEdit, null, null))
-        body.addView(card(moreCard))
+        locationCard = card(moreCard)
+        body.addView(locationCard)
 
         if (!isNew && !readOnly) {
             body.addView(label("Delete event", 16f, Pal.danger, bold = true).apply {
@@ -302,6 +308,9 @@ class EventActivity : Activity() {
         })
         locationEdit.setOnFocusChangeListener { _, focused ->
             if (focused) {
+                // Lift the location box to the top so suggestions have room above the keyboard
+                formBody.setPadding(formBody.paddingLeft, formBody.paddingTop, formBody.paddingRight, dp(480))
+                formScroll.postDelayed({ scrollToLocation() }, 250)
                 // Knowing roughly where you are puts nearby places first. Asked once.
                 if (!prefs.askedLocation &&
                     checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -310,6 +319,7 @@ class EventActivity : Activity() {
                     requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 5)
                 }
             } else {
+                formBody.setPadding(formBody.paddingLeft, formBody.paddingTop, formBody.paddingRight, dp(32))
                 hideSuggestions()
                 val t = locationEdit.text.toString().trim()
                 if (t != shownText) loadMap(t)
@@ -369,6 +379,11 @@ class EventActivity : Activity() {
             suggestBox.visibility = View.VISIBLE
             suggestBox.staggerIn(this)
         }
+        scrollToLocation()
+    }
+
+    private fun scrollToLocation() {
+        formScroll.smoothScrollTo(0, (locationCard.top - dp(8)).coerceAtLeast(0))
     }
 
     private fun pickPlace(p: Place) {
