@@ -16,7 +16,7 @@ crashed() { adb logcat -d -b crash > "$OUT/crash.txt"; [ -s "$OUT/crash.txt" ]; 
 tap_text() {
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
   adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
-  b=$(grep -o "\(text\|content-desc\)=\"$1\"[^>]*bounds=\"[^\"]*\"" "$OUT/ui.xml" | head -1 | sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/')
+  b=$(grep -o "\(text\|content-desc\|hint\)=\"$1\"[^>]*bounds=\"[^\"]*\"" "$OUT/ui.xml" | head -1 | sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/')
   if [ -n "$b" ]; then set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); else echo "no '$1' on screen"; fi
 }
 
@@ -68,6 +68,15 @@ adb shell am start -W -n $PKG/.EventActivity; shot 8-new-event
 adb shell input keyevent KEYCODE_BACK; sleep 1          # hide the keyboard
 tap_text "Add another reminder"; shot 8b-reminder-choices 2
 tap_text "1 day before"; sleep 1
+# Location search: type, see suggestions, pick the first, see the map
+adb shell input swipe 540 1800 540 900 300; sleep 1
+tap_text "Add location"; sleep 1
+adb shell input text "Dishoom%sKings%sCross"; shot 8d-location-suggestions 5
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+b=$(grep -o 'text="[^"]*"[^>]*bounds="[^"]*"' "$OUT/ui.xml" | grep -v 'text="Dishoom Kings Cross"' | grep -i 'dishoom' | head -1 | sed 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]"/\1 \2 \3 \4/')
+if [ -n "$b" ]; then set -- $b; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); else echo "no suggestion to tap"; fi
+shot 8e-location-map 6
+adb shell input swipe 540 900 540 1800 300; sleep 1
 tap_text "Add another reminder"; sleep 2; tap_text "1 hour before"; shot 8c-three-reminders 2
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
