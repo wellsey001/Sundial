@@ -65,6 +65,11 @@ tap_text Search; sleep 2
 adb shell input text "Dent"; shot 7-search
 adb shell input keyevent KEYCODE_BACK; adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell am start -W -n $PKG/.EventActivity; shot 8-new-event
+adb shell input keyevent KEYCODE_BACK; sleep 1          # hide the keyboard
+tap_text "Add another reminder"; shot 8b-reminder-choices 2
+tap_text "1 day before"; sleep 1
+tap_text "Add another reminder"; sleep 2; tap_text "1 hour before"; shot 8c-three-reminders 2
+adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 tap_text Settings; shot 9-settings
 adb shell input keyevent KEYCODE_BACK
