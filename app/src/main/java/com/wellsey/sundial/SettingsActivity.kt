@@ -72,6 +72,9 @@ class SettingsActivity : Activity() {
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
             ) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 2)
         })
+        general.addView(toggle("Opening animation", "Plays when you open Sundial", Opening.isOn(this)) { on ->
+            Opening.setOn(this, on)
+        })
         general.addView(item("Google Maps key (optional)",
             if (prefs.googleKey.isBlank()) "Not set: place search and maps use OpenStreetMap"
             else "Set: place search and maps come from Google") {
