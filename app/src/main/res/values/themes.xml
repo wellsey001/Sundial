@@ -7,6 +7,9 @@
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
+        <!-- Android's own launch screen: plain, in the colour the opening animation starts on -->
+        <item name="android:windowSplashScreenBackground">#FF5A2E5C</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
     <color name="bg">#FFE6CC</color>
 </resources>

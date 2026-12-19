@@ -153,6 +153,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Opening.play(this, savedInstanceState, R.raw.opening, 0xFF5A2E5C.toInt())
         prefs = Prefs(this)
         mode = prefs.mode.coerceIn(0, 3)
         Pal.init(this)
