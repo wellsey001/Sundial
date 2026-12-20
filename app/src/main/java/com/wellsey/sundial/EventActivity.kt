@@ -271,6 +271,14 @@ class EventActivity : Activity() {
         locationCard = card(moreCard)
         body.addView(locationCard)
 
+        if (!isNew) {
+            body.addView(label("Share event", 16f, Pal.accent, bold = true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                pressable(dpf(18f))
+                setOnClickListener { shareEvent() }
+            }, lp(MATCH, WRAP))
+        }
         if (!isNew && !readOnly) {
             body.addView(label("Delete event", 16f, Pal.danger, bold = true).apply {
                 gravity = Gravity.CENTER
@@ -723,6 +731,14 @@ class EventActivity : Activity() {
         setResult(RESULT_OK)
         AgendaWidget.refresh(this)
         finish()
+    }
+
+    /** Sends the title, time and place as text. Notes stay private. */
+    private fun shareEvent() {
+        val day = d.start.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM"))
+        val time = if (d.allDay) null else d.start.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+        val text = listOf(d.title.ifBlank { "Event" }, listOfNotNull(day, time).joinToString(", "), d.location).filter { it.isNotBlank() }.joinToString("\n")
+        startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null))
     }
 
     private fun confirmDelete() {

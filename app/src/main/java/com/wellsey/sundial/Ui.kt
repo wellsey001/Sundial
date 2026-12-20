@@ -25,9 +25,13 @@ object Pal {
     var dark = false
         private set
 
+    /** The accent picked for every app in Knock-Off, or 0. */
+    private var picked = 0
+
     fun init(ctx: Context) {
         dark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
+        picked = Suite.accent(ctx).let { if (it == 0) 0 else Suite.tuned(it, dark) }
     }
 
     /** Solid fallback when there's no sky to frost. */
@@ -45,8 +49,8 @@ object Pal {
     val sub get() = if (dark) 0xFFAEAABF.toInt() else 0xFF5E5A6B.toInt()
     val faint get() = if (dark) 0xFF6E6A80.toInt() else 0xFFA19CAB.toInt()
     val line get() = if (dark) 0x1FFFFFFF else 0x17000000
-    val accent get() = if (dark) 0xFFFF9466.toInt() else 0xFFF26A3D.toInt()
-    val accentSoft get() = if (dark) 0x33FF9466 else 0x2EF26A3D
+    val accent get() = if (picked != 0) picked else if (dark) 0xFFFF9466.toInt() else 0xFFF26A3D.toInt()
+    val accentSoft get() = if (picked != 0) (picked and 0xFFFFFF) or 0x33000000 else if (dark) 0x33FF9466 else 0x2EF26A3D
     val danger get() = if (dark) 0xFFFF6B6B.toInt() else 0xFFD93636.toInt()
 }
 
