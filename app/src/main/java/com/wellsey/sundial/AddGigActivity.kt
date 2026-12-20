@@ -74,7 +74,7 @@ class AddGigActivity : Activity() {
         sale?.let { line("Tickets on sale ${it.format(DateTimeFormatter.ofPattern("EEE d MMM, HH:mm"))}. You'll be reminded 10 minutes before.", 15f, Pal.sub, top = 12) }
         val row = hbox(Gravity.END).apply { setPadding(0, dp(18), 0, 0) }
         row.addView(pill(if (already) "Close" else "Not now", false) { finish() })
-        if (!already) row.addView(pill("Add", true) { add() }.apply { (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = dp(8) })
+        if (!already) row.addView(pill("Add", true) { add() }, lp(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10) })
         card.addView(row, lp(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         root.addView(card, lp(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         // Its own frame, because setSkyContent replaces the padding of what it's given
