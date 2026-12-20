@@ -5,6 +5,7 @@ import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Toast
 import java.time.Instant
@@ -65,7 +66,7 @@ class AddGigActivity : Activity() {
         val root = vbox().apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(20), dp(20), dp(20)) }
         val card = vbox().apply { setPadding(dp(22), dp(22), dp(22), dp(18)); glass(dpf(26f), Pal.glassStrong) }
         fun line(s: String, size: Float, color: Int, bold: Boolean = false, top: Int = 4) =
-            card.addView(label(s, size, color, bold = bold).apply { setPadding(0, dp(top), 0, 0) }, lp(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            card.addView(label(s, size, color, bold = bold, lines = 4).apply { setPadding(0, dp(top), 0, 0) }, lp(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         line(if (already) "Already in your calendar" else if (saleOnly) "Remind you when tickets go on sale?" else "Add this gig?", 14f, Pal.accent, true, 0)
         line(title, 24f, Pal.text, true, 8)
         line(listOfNotNull(day, time?.format(DateTimeFormatter.ofPattern("HH:mm"))).joinToString(", "), 16f, Pal.text)
@@ -76,7 +77,8 @@ class AddGigActivity : Activity() {
         if (!already) row.addView(pill("Add", true) { add() }.apply { (layoutParams as? LinearLayout.LayoutParams)?.leftMargin = dp(8) })
         card.addView(row, lp(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         root.addView(card, lp(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        setSkyContent(root)
+        // Its own frame, because setSkyContent replaces the padding of what it's given
+        setSkyContent(FrameLayout(this).apply { addView(root, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)) })
     }
 
     private fun onCalendar(t: String, d: LocalDate) = Cal.instances(this, d, d.plusDays(1), emptySet()).any { it.title.equals(t, ignoreCase = true) }
