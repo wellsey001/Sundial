@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/c_head"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.08"
+            android:text="COUNTDOWN"
+            android:textColor="@color/w_accent"
+            android:textSize="11sp" />
+
+        <ImageView
+            android:id="@+id/c_edit"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:background="@drawable/widget_add_bg"
+            android:contentDescription="Choose events"
+            android:padding="7dp"
+            android:src="@drawable/widget_edit" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/c_rows"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="vertical" />
+
+    <TextView
+        android:id="@+id/c_empty"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:paddingTop="8dp"
+        android:text="Nothing to count down to. Tap the pencil to pick events."
+        android:textColor="@color/w_sub"
+        android:textSize="13sp"
+        android:visibility="gone" />
+</LinearLayout>

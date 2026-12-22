@@ -41,6 +41,7 @@ class AgendaWidget : AppWidgetProvider() {
         private const val DAYS = 14
 
         fun refresh(ctx: Context) {
+            CountdownWidget.refresh(ctx)
             val mgr = AppWidgetManager.getInstance(ctx)
             val ids = mgr.getAppWidgetIds(ComponentName(ctx, AgendaWidget::class.java))
             if (ids.isEmpty()) return

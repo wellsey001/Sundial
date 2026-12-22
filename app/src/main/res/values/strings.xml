@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Sundial</string>
     <string name="widget_description">Today\'s date and your next events</string>
+    <string name="countdown_description">Counts down the days to the events you choose</string>
 </resources>
