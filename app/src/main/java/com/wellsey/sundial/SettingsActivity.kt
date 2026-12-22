@@ -99,6 +99,9 @@ class SettingsActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         })
+        general.addView(item("Import an .ics file", "Add the events from a calendar file: bookings, flights, school terms, other calendars") {
+            startActivity(android.content.Intent(this, ImportIcsActivity::class.java))
+        })
         general.addView(item("Sync now", "Ask your accounts to fetch the latest events") {
             Cal.syncNow(this)
             Toast.makeText(this, "Syncing…", Toast.LENGTH_SHORT).show()
