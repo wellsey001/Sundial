@@ -56,6 +56,7 @@ class EventActivity : Activity() {
     private lateinit var formBody: LinearLayout
     private lateinit var locationCard: View
     private lateinit var mapCard: MapCard
+    private lateinit var filesBox: LinearLayout
     private val searchIo = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val mapIo = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val ui = android.os.Handler(android.os.Looper.getMainLooper())
@@ -271,6 +272,11 @@ class EventActivity : Activity() {
         locationCard = card(moreCard)
         body.addView(locationCard)
 
+        // Files: tickets, boarding passes, confirmations. Kept in Sundial, so even read-only calendars can have them.
+        filesBox = vbox()
+        body.addView(card(filesBox))
+        showFiles()
+
         if (!isNew) {
             body.addView(label("Share event", 16f, Pal.accent, bold = true).apply {
                 gravity = Gravity.CENTER
@@ -445,6 +451,79 @@ class EventActivity : Activity() {
         mapIo.shutdownNow()
         super.onDestroy()
     }
+
+    private fun showFiles() {
+        filesBox.removeAllViews()
+        for (f in Attach.list(this, d.id)) {
+            val names = vbox()
+            names.addView(label(f.name, 16f, Pal.text, lines = 2))
+            names.addView(label("${f.extension.uppercase().ifEmpty { "File" }} · ${Attach.size(f)}", 13f, Pal.sub).apply { setPadding(0, dp(2), 0, 0) })
+            val r = hbox().apply { setPadding(dp(14), dp(10), dp(6), dp(10)); minimumHeight = dp(52) }
+            r.addView(Icon(this, Icon.Kind.CLIP, Pal.accent), lp(dp(22), dp(22)).apply { rightMargin = dp(16) })
+            r.addView(names, lp(0, WRAP, 1f))
+            r.addView(iconButton(Icon.Kind.MORE, "More") {
+                AlertDialog.Builder(this).setTitle(f.name)
+                    .setItems(arrayOf("Open", "Share", "Remove")) { _, which ->
+                        when (which) {
+                            0 -> Attach.open(this, f)
+                            1 -> Attach.share(this, f)
+                            2 -> AlertDialog.Builder(this).setTitle("Remove ${f.name}?")
+                                .setMessage("It's only removed from this event. The original file isn't touched.")
+                                .setPositiveButton("Remove") { _, _ -> Attach.remove(f); showFiles(); AgendaWidget.refresh(this) }
+                                .setNegativeButton("Cancel", null).show()
+                        }
+                    }.show()
+            })
+            r.pressable(dpf(16f))
+            r.setOnClickListener { Attach.open(this, f) }
+            filesBox.addView(r)
+        }
+        val add = label(if (filesBox.childCount == 0) "Add tickets or files" else "Add another file", 16f, Pal.sub)
+        filesBox.addView(row(Icon.Kind.CLIP, add, null) {
+            val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true)
+            try { startActivityForResult(pick, 41) } catch (e: Exception) { Toast.makeText(this, "No file picker on this phone", Toast.LENGTH_SHORT).show() }
+        }.apply {
+            // Files can be added to read-only calendars too: they live in Sundial, not the calendar.
+            if (readOnly) {
+                pressable(dpf(16f))
+                setOnClickListener {
+                    val pick = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(android.content.Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    try { startActivityForResult(pick, 41) } catch (e: Exception) { }
+                }
+            }
+        })
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 41 || resultCode != RESULT_OK || data == null) return
+        val uris = buildList {
+            data.clipData?.let { c -> for (i in 0 until c.itemCount) add(c.getItemAt(i).uri) }
+            if (isEmpty()) data.data?.let { add(it) }
+        }
+        if (uris.isEmpty()) return
+        Toast.makeText(this, if (uris.size == 1) "Adding the file…" else "Adding ${uris.size} files…", Toast.LENGTH_SHORT).show()
+        Thread {
+            val failed = uris.count { Attach.add(this, d.id, it) == null }
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                showFiles()
+                AgendaWidget.refresh(this)
+                if (failed > 0) Toast.makeText(this, "Couldn't add $failed ${if (failed == 1) "file" else "files"}", Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+    }
+
+    override fun finish() {
+        // Files picked for a new event that wasn't saved go with it.
+        if (isNew && !saved) Attach.clearPending(this)
+        super.finish()
+    }
+
+    private var saved = false
 
     private fun card(content: View): View {
         val c = FrameLayout(this).apply {
@@ -728,6 +807,8 @@ class EventActivity : Activity() {
             Toast.makeText(this, "Couldn't save the event", Toast.LENGTH_SHORT).show()
             return
         }
+        if (isNew) Attach.adoptPending(this, id)
+        saved = true
         setResult(RESULT_OK)
         AgendaWidget.refresh(this)
         finish()
@@ -746,14 +827,14 @@ class EventActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("Delete repeating event")
                 .setItems(arrayOf("Only this one", "This and all repeats")) { _, which ->
-                    val ok = if (which == 0) Cal.deleteOccurrence(this, d.id, instanceBegin) else Cal.deleteEvent(this, d.id)
+                    val ok = if (which == 0) Cal.deleteOccurrence(this, d.id, instanceBegin) else Cal.deleteEvent(this, d.id).also { if (it) Attach.deleteAll(this, d.id) }
                     done(ok)
                 }
                 .show()
         } else {
             AlertDialog.Builder(this)
                 .setTitle("Delete this event?")
-                .setPositiveButton("Delete") { _, _ -> done(Cal.deleteEvent(this, d.id)) }
+                .setPositiveButton("Delete") { _, _ -> done(Cal.deleteEvent(this, d.id).also { if (it) Attach.deleteAll(this, d.id) }) }
                 .setNegativeButton("Cancel", null)
                 .show()
         }

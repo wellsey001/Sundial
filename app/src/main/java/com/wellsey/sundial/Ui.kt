@@ -135,7 +135,7 @@ fun Activity.styleWindow() {
 
 /** Small line icons, drawn on a 24-unit grid. */
 class Icon(ctx: Context, var kind: Kind, var color: Int = Pal.text) : View(ctx) {
-    enum class Kind { PLUS, CLOSE, MORE, GRID, LIST, BACK, CLOCK, PIN, NOTES, BELL, REPEAT, CALENDAR, SEARCH }
+    enum class Kind { PLUS, CLOSE, MORE, GRID, LIST, BACK, CLOCK, PIN, NOTES, BELL, REPEAT, CALENDAR, SEARCH, CLIP }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -219,6 +219,18 @@ class Icon(ctx: Context, var kind: Kind, var color: Int = Pal.text) : View(ctx) 
                 path.cubicTo(20f, 16.5f, 19f, 17.5f, 17.5f, 17.5f); path.lineTo(5f, 17.5f)
                 path.moveTo(8f, 14.5f); path.lineTo(5f, 17.5f); path.lineTo(8f, 20.5f)
                 canvas.drawPath(path, paint)
+            }
+            Kind.CLIP -> {
+                // A paperclip, leaning
+                path.reset()
+                path.moveTo(15.5f, 7f); path.lineTo(15.5f, 16f)
+                path.cubicTo(15.5f, 19f, 13.5f, 20.5f, 11.5f, 20.5f)
+                path.cubicTo(9.5f, 20.5f, 7.5f, 19f, 7.5f, 16f); path.lineTo(7.5f, 6.5f)
+                path.cubicTo(7.5f, 4.5f, 9f, 3.5f, 10.5f, 3.5f)
+                path.cubicTo(12f, 3.5f, 13.5f, 4.5f, 13.5f, 6.5f); path.lineTo(13.5f, 15.5f)
+                path.cubicTo(13.5f, 16.7f, 12.6f, 17.5f, 11.5f, 17.5f)
+                path.cubicTo(10.4f, 17.5f, 9.5f, 16.7f, 9.5f, 15.5f); path.lineTo(9.5f, 8f)
+                canvas.save(); canvas.rotate(35f, 12f, 12f); canvas.drawPath(path, paint); canvas.restore()
             }
             Kind.SEARCH -> {
                 canvas.drawCircle(10.5f, 10.5f, 6f, paint)

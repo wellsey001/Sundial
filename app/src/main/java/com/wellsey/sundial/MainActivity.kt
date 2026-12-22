@@ -93,6 +93,17 @@ fun Context.eventRow(ev: Ev, day: LocalDate?, onClick: () -> Unit): View {
     col.addView(label(sub, 13f, Pal.sub).apply { setPadding(0, dp(4), 0, 0) })
     row.addView(col, lp(0, WRAP, 1f))
     if (ev.recurring) row.addView(Icon(this, Icon.Kind.REPEAT, Pal.faint), lp(dp(16), dp(16)))
+    // Tickets and other files: the paperclip opens them straight away, without opening the event.
+    if (Attach.has(this, ev.eventId) && this is Activity) {
+        val act = this
+        row.addView(Icon(this, Icon.Kind.CLIP, Pal.accent).apply {
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            contentDescription = "Open the files"
+            background = rounded(Pal.surface2, dpf(20f))
+            pressable(dpf(20f))
+            setOnClickListener { Attach.openFor(act, ev.eventId) }
+        }, lp(dp(40), dp(40)).apply { leftMargin = dp(8) })
+    }
     return row
 }
 

@@ -149,6 +149,12 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/agenda_widget" />
         </receiver>
+        <!-- Event attachments, handed read-only to the app you open them in -->
+        <provider
+            android:name="com.wellsey.sundial.AttachProvider"
+            android:authorities="${applicationId}.attachments"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <!-- The link with Knock-Off: backups, the shared look, search and crash reports. It checks the caller is Knock-Off. -->
         <provider
             android:name="com.wellsey.sundial.Suite"
