@@ -99,6 +99,9 @@ class SettingsActivity : Activity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         })
+        general.addView(item("Seasonal looks", Seasonal.mode(this).label + " · " + Seasonal.BLURB) {
+            Seasonal.choose(this) { recreate() }
+        })
         general.addView(item("Import an .ics file", "Add the events from a calendar file: bookings, flights, school terms, other calendars") {
             startActivity(android.content.Intent(this, ImportIcsActivity::class.java))
         })

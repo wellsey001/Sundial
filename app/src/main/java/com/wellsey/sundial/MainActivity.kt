@@ -193,6 +193,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Seasonal.attach(this, if (Pal.dark) android.graphics.Color.WHITE else 0xFF8DB8E8.toInt())
         // The sky follows the hour, and settings may have changed
         if (Backdrop.ensure(this)) window.decorView.invalidateTree()
         monthView.weekStart = prefs.weekStart
