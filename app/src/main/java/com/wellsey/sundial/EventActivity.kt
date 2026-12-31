@@ -285,6 +285,21 @@ class EventActivity : Activity() {
                 setOnClickListener { shareEvent() }
             }, lp(MATCH, WRAP))
         }
+        val whereNext = Intent("com.wellsey.wherenext.ADD").setPackage("com.wellsey.wherenext")
+        if (!isNew && packageManager.resolveActivity(whereNext, 0) != null) {
+            body.addView(label("Add to Where Next?", 16f, Pal.accent, bold = true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(4), dp(14), dp(14))
+                pressable(dpf(18f))
+                setOnClickListener {
+                    // Opens Where Next?'s plan screen filled in, to check and save to a trip
+                    startActivity(Intent(whereNext).putExtra("name", d.title).putExtra("place", d.location)
+                        .putExtra("date", d.start.toLocalDate().toString())
+                        .putExtra("time", if (d.allDay) null else d.start.toLocalTime().withSecond(0).withNano(0).toString())
+                        .putExtra("notes", d.notes.take(500)))
+                }
+            }, lp(MATCH, WRAP))
+        }
         if (!isNew && !readOnly) {
             body.addView(label("Delete event", 16f, Pal.danger, bold = true).apply {
                 gravity = Gravity.CENTER

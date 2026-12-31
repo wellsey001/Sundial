@@ -42,3 +42,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    // Reads the text on tickets and bookings, on the phone (no internet needed)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+}
