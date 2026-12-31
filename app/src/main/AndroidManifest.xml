@@ -12,6 +12,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <queries>
+        <package android:name="com.wellsey.wherenext" />
         <package android:name="com.wellsey.knockoff" />
         <package android:name="com.google.android.apps.maps" />
     </queries>
@@ -103,6 +104,27 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/ics" />
+            </intent-filter>
+        </activity>
+
+        <!-- Add events from a ticket, booking or itinerary: PDFs, photos and Wallet passes -->
+        <activity
+            android:name=".ImportFileActivity"
+            android:exported="true"
+            android:label="Add to Sundial"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/vnd.apple.pkpass" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.apple.pkpass" />
             </intent-filter>
         </activity>
 

@@ -348,6 +348,16 @@ class MainActivity : Activity() {
         frame.addView(fab, FrameLayout.LayoutParams(dp(60), dp(60), Gravity.BOTTOM or Gravity.END).apply {
             setMargins(0, 0, dp(22), dp(22))
         })
+        // Add from a file: a ticket, booking or itinerary
+        frame.addView(FrameLayout(this).apply {
+            glass(dpf(16f), Pal.glassStrong)
+            pressable(dpf(16f))
+            setOnClickListener { startActivity(Intent(this@MainActivity, ImportFileActivity::class.java)) }
+            contentDescription = "Add from a file, like a ticket or booking"
+            addView(Icon(this@MainActivity, Icon.Kind.CLIP, Pal.accent), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        }, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, dp(28), dp(22 + 60 + 14))
+        })
 
         setSkyContent(frame)
         showPages(animate = false)
