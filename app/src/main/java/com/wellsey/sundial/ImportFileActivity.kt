@@ -36,6 +36,7 @@ class ImportFileActivity : Activity() {
     private var keepFile = true
     private var reviewScroll = 0
     private var review: ScrollView? = null
+    private var previewing = false
 
     /** One event being checked, as it stands. */
     class Item(
@@ -126,6 +127,7 @@ class ImportFileActivity : Activity() {
     // ---------------------------------------------------------------- checking what was found
 
     private fun showReview() {
+        previewing = false
         val col = vbox()
         val top = hbox().apply { setPadding(dp(8), dp(8), dp(16), dp(4)) }
         top.addView(iconButton(Icon.Kind.CLOSE, "Cancel") { finish() })
@@ -265,6 +267,7 @@ class ImportFileActivity : Activity() {
     // ---------------------------------------------------------------- the file itself, to look at or pick from
 
     private fun showFile(f: Field?, item: Item?) {
+        previewing = true
         val pages = file?.pages.orEmpty()
         val col = vbox()
         val top = hbox().apply { setPadding(dp(8), dp(8), dp(16), dp(4)) }
@@ -413,7 +416,9 @@ class ImportFileActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (review == null || file == null) super.onBackPressed()
+        // Back from looking at the file goes back to checking the details
+        if (previewing) showReview()
+        else if (review == null || file == null) super.onBackPressed()
         else AlertDialog.Builder(this).setTitle("Leave without adding?").setPositiveButton("Leave") { _, _ -> finish() }.setNegativeButton("Keep checking", null).show()
     }
 
