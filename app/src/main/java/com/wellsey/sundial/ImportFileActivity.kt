@@ -259,6 +259,21 @@ class ImportFileActivity : Activity() {
         }
         c.addView(flow, lp(MATCH, WRAP))
         if (it.reminders.isEmpty()) c.addView(label("No reminders", 13f, Pal.sub).apply { setPadding(dp(2), dp(4), 0, 0) })
+        // Something on another date that wasn't spotted (the return journey, a second night): a copy to set the date on
+        c.addView(label("+ Add another date", 15f, Pal.accent, bold = true).apply {
+            setPadding(dp(4), dp(14), dp(4), dp(4)); pressable(dpf(10f))
+            setOnClickListener { _ ->
+                remember()
+                val copy = Item(true, it.kind, it.title, null, it.start, null, it.end, it.allDay, it.place, it.ref, it.notes, it.reminders.toMutableList())
+                items.add(items.indexOf(it) + 1, copy)
+                showReview()
+                val d = it.date ?: LocalDate.now()
+                // Straight to choosing its date
+                DatePickerDialog(this@ImportFileActivity, { _, y, m, day ->
+                    copy.date = LocalDate.of(y, m + 1, day); copy.endDate = copy.date; showReview()
+                }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+            }
+        })
         return c
     }
 

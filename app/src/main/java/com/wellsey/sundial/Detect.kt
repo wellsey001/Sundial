@@ -107,7 +107,7 @@ object Detect {
         return when (kind) {
             FoundKind.HOTEL -> listOf(hotel(lines, today, ref))
             FoundKind.FLIGHT, FoundKind.TRAIN, FoundKind.COACH -> travel(lines, today, ref, kind)
-            else -> listOf(event(lines, today, ref, kind))
+            else -> event(lines, today, ref, kind).let { one -> perDate(lines, today, one) }
         }
     }
 
@@ -209,6 +209,26 @@ object Detect {
         return Found(kind, title, date, start, date?.let { d -> if (end != null && start != null && end < start) d.plusDays(1) else d }, end, place = place, ref = ref, notes = notes)
     }
 
+    /**
+     * The same event on more than one date (two nights, a festival's days, several tickets in one file): one entry per date,
+     * each with the time printed beside it. Only dates that come with a time count, so a booking date doesn't make one.
+     */
+    private fun perDate(lines: List<TextLine>, today: LocalDate, one: Found): List<Found> {
+        val dated = ArrayList<Pair<LocalDate, LocalTime>>()
+        for ((i, l) in lines.withIndex()) {
+            if (NOT_EVENT.containsMatchIn(l.text)) continue
+            val d = firstDate(l.text, today) ?: continue
+            // The time on the same line, or the next line or two before another date
+            val t = firstTime(l.text) ?: lines.drop(i + 1).take(2).takeWhile { n -> firstDate(n.text, today) == null }.firstNotNullOfOrNull { n -> firstTime(n.text) } ?: continue
+            if (dated.none { it.first == d }) dated += d to t
+        }
+        if (dated.size < 2) return listOf(one)
+        return dated.take(8).map { (d, t) ->
+            val end = one.end?.takeIf { one.start != null && one.start == dated.first().second }
+            one.copy(date = d, start = t, endDate = if (end != null && end < t) d.plusDays(1) else d, end = end)
+        }
+    }
+
     private fun hotel(lines: List<TextLine>, today: LocalDate, ref: String): Found {
         val dates = eventDates(lines, today).distinct()
         val inDate = dateNear(lines, today, "check-in", "check in", "checkin", "arrival", "arriving", "from") ?: dates.firstOrNull()
@@ -229,56 +249,82 @@ object Detect {
             notes = if (nights > 0) "$nights night${if (nights == 1L) "" else "s"}" else "")
     }
 
-    /** Each leg of a journey: set off and arrive. A return gives two. */
+    /** Lines that start a new part of a journey: "Outward", "Return", "Journey 2". */
+    private val SECTION = Regex("$I\\b(outward|outbound|going out|out journey|return(?! ticket)|inbound|coming back|homeward|journey \\d|leg \\d|part \\d|flight \\d|train \\d)\\b")
+    /** Times on these lines aren't when the journey leaves or arrives. */
+    private val NOT_JOURNEY = Regex("$I\\b(gate|boarding|board by|check-?in|closes|bag drop|duration|journey time|change at|valid|railcard)\\b")
+    private val LABEL_WORDS = Regex("$I\\b(depart(?:s|ure|ing)?|dep|arriv(?:e|es|al|ing)|arr|leaves?|from|to|outward|outbound|return|inbound|journey|date|time|platform \\w+|coach \\w+|seat \\w+|terminal \\w+)\\b[:.]?")
+
+    /**
+     * Each leg of a journey: when it sets off and arrives, and from where to where. Every time on the ticket is a stop, taken
+     * in order; a new date or an "Outward" / "Return" heading starts a new part, and within each part the times pair up as
+     * setting off and arriving. So a return ticket gives two entries, and a journey with a change gives one per train.
+     */
     private fun travel(lines: List<TextLine>, today: LocalDate, ref: String, kind: FoundKind): List<Found> {
-        data class Leg(var date: LocalDate?, var dep: LocalTime? = null, var arr: LocalTime? = null, var from: String = "", var to: String = "")
-        val legs = ArrayList<Leg>()
+        class Stop(val date: LocalDate?, val time: LocalTime, val place: String, val part: Int, val line: Int)
+        val stops = ArrayList<Stop>()
         var day: LocalDate? = null
-        val depart = Regex("$I\\b(depart|departs|departure|dep|leaves?|from)\\b")
-        val arrive = Regex("$I\\b(arrive|arrives|arrival|arr|to)\\b")
+        var part = 0
         for ((i, l) in lines.withIndex()) {
-            if (!NOT_EVENT.containsMatchIn(l.text)) firstDate(l.text, today)?.let { day = it }
-            val t = times(l.text)
-            val nextTime = if (t.isEmpty()) lines.getOrNull(i + 1)?.let { firstTime(it.text) } else null
-            if (depart.containsMatchIn(l.text) && (t.isNotEmpty() || nextTime != null)) {
-                val time = t.firstOrNull()?.first ?: nextTime
-                // Two times on one line ("09:30 London - 11:45 Paris") are setting off and arriving, unless the second is about the gate or boarding
-                val second = t.getOrNull(1)?.takeIf { !Regex("(?i)gate|board|close|check").containsMatchIn(l.text.substring(t[0].second.last + 1, it.second.first)) }
-                legs += Leg(day, time, second?.first)
-            } else if (arrive.containsMatchIn(l.text) && (t.isNotEmpty() || nextTime != null) && legs.isNotEmpty() && legs.last().arr == null) {
-                legs.last().arr = t.firstOrNull()?.first ?: nextTime
+            val t = l.text
+            if (NOT_EVENT.containsMatchIn(t)) continue
+            val ds = dates(t, today)
+            if (SECTION.containsMatchIn(t) && stops.isNotEmpty() && stops.last().part == part) part++
+            ds.firstOrNull()?.first?.let { d -> if (d != day) { if (stops.isNotEmpty() && stops.last().part == part) part++; day = d } }
+            val ts = times(t)
+            // Places come after the times ("09:20 London Euston - 11:31 York") unless the line ends on a time ("LGW 06:45 → NCE 09:55")
+            fun clean(x: String): String {
+                var w = x
+                for (d in ds) w = w.replace(t.substring(d.second.first, d.second.last + 1), " ")
+                NOT_JOURNEY.find(w)?.let { m -> w = w.substring(0, m.range.first) }
+                w = w.replace(Regex("\\b([A-Z]{2,3}|[A-Z]\\d|\\d[A-Z])\\s?\\d{3,4}\\b"), " ").replace(Regex("(?i)\\bflight\\b"), " ")
+                    .replace(LABEL_WORDS, " ").replace(Regex("[→>|–—-]+"), " ").replace(Regex("\\s+"), " ").trim(' ', ',', ':', '.', '(', ')')
+                return if (w.count { it.isLetter() } < 2) "" else w
+            }
+            val placesBefore = ts.isNotEmpty() && clean(t.substring(ts.last().second.last + 1)).isEmpty() && clean(t.substring(0, ts.first().second.first)).isNotEmpty()
+            for ((k, tm) in ts.withIndex()) {
+                val prevEnd = ts.getOrNull(k - 1)?.second?.last?.plus(1) ?: 0
+                // A time straight after "gate", "boarding" or "check-in closes" isn't the journey's
+                if (NOT_JOURNEY.containsMatchIn(t.substring(prevEnd, tm.second.first))) continue
+                val nextStart = ts.getOrNull(k + 1)?.second?.first ?: t.length
+                val words = if (placesBefore) clean(t.substring(prevEnd, tm.second.first)) else clean(t.substring(tm.second.last + 1, nextStart))
+                stops += Stop(day, tm.first, words, part, i)
             }
         }
-        if (legs.isEmpty()) {
-            // No labels: pairs of times on dated lines
-            day = null
-            for (l in lines) {
-                if (NOT_EVENT.containsMatchIn(l.text)) continue
-                firstDate(l.text, today)?.let { day = it }
-                val t = times(l.text)
-                if (t.size >= 2) legs += Leg(day, t[0].first, t[1].first)
-                else if (t.size == 1) { if (legs.isNotEmpty() && legs.last().arr == null && legs.last().date == day) legs.last().arr = t[0].first else legs += Leg(day, t[0].first) }
-            }
+        // Pair up the stops in each part: setting off, then arriving
+        class Leg(val from: Stop, val to: Stop?)
+        val legs = ArrayList<Leg>()
+        for ((_, ps) in stops.groupBy { it.part }) {
+            var k = 0
+            while (k < ps.size) { legs += Leg(ps[k], ps.getOrNull(k + 1)); k += 2 }
         }
-        if (legs.isEmpty()) legs += Leg(eventDates(lines, today).firstOrNull())
-        val codes = Regex("\\b([A-Z]{3})\\s*(?:→|->|-|–|to|>)\\s*([A-Z]{3})\\b").find(lines.joinToString(" ") { it.text })
-        val from = labelled(lines, "from", "departing from", "departure station", "origin", "departure airport") ?: codes?.groupValues?.get(1) ?: ""
-        val to = labelled(lines, "to", "arriving at", "destination", "arrival station", "arrival airport") ?: codes?.groupValues?.get(2) ?: ""
-        val flightNo = if (kind != FoundKind.FLIGHT) null else {
-            val all = lines.joinToString("\n") { it.text }
-            Regex("(?i)flight\\s*(?:no\\.?|number)?\\s*[:#]?\\s*\\b([A-Z0-9]{2,3})\\s?(\\d{2,4})\\b").find(all)?.let { it.groupValues[1].uppercase() + it.groupValues[2] }
-                ?: lines.filter { it.text.contains("flight", true) }.firstNotNullOfOrNull { l ->
-                    Regex("\\b([A-Z]{2}|[A-Z]\\d|\\d[A-Z])\\s?(\\d{2,4})\\b").find(l.text)?.let { it.groupValues[1] + it.groupValues[2] }
-                }
-        }
+        val all = lines.joinToString("\n") { it.text }
+        val codes = Regex("\\b([A-Z]{3})\\s*(?:→|->|-|–|to|>)\\s*([A-Z]{3})\\b").findAll(all).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        val fromLabel = labelled(lines, "from", "departing from", "departure station", "origin", "departure airport")
+        val toLabel = labelled(lines, "to", "arriving at", "destination", "arrival station", "arrival airport")
         val word = when (kind) { FoundKind.FLIGHT -> "Flight"; FoundKind.TRAIN -> "Train"; else -> "Coach" }
-        return legs.take(4).mapIndexed { n, leg ->
-            // A return goes the other way
-            val (a, b) = if (n % 2 == 1 && from.isNotEmpty() && to.isNotEmpty()) to to from else from to to
-            val title = listOfNotNull(word, flightNo?.takeIf { n == 0 }, b.takeIf { it.isNotEmpty() }?.let { "to ${short(it)}" }).joinToString(" ")
-            val endDate = leg.date?.let { d -> if (leg.arr != null && leg.dep != null && leg.arr!! < leg.dep) d.plusDays(1) else d }
-            Found(kind, title, leg.date, leg.dep, endDate, leg.arr, place = a, ref = ref,
-                notes = listOfNotNull(a.takeIf { it.isNotEmpty() }?.let { "From $it" }, b.takeIf { it.isNotEmpty() }?.let { "To $it" }).joinToString(" · "))
+        fun flightIn(text: String) = Regex("(?i)flight\\s*(?:no\\.?|number)?\\s*[:#]?\\s*\\b([A-Z0-9]{2,3})\\s?(\\d{2,4})\\b").find(text)?.let { it.groupValues[1].uppercase() + it.groupValues[2] }
+            ?: Regex("\\b([A-Z]{2}|[A-Z]\\d|\\d[A-Z]|[A-Z]{3})\\s?(\\d{3,4})\\b").find(text)?.let { it.groupValues[1] + it.groupValues[2] }?.takeIf { kind == FoundKind.FLIGHT }
+        if (legs.isEmpty()) {
+            val d = eventDates(lines, today).firstOrNull()
+            return listOf(Found(kind, listOfNotNull(word, toLabel?.let { "to ${short(it)}" }).joinToString(" "), d, null, d, null,
+                place = fromLabel.orEmpty(), ref = ref))
+        }
+        return legs.take(6).mapIndexed { n, leg ->
+            val back = n % 2 == 1 && legs.size == 2
+            // Codes like LGW → NCE, one pair per leg where there are several
+            val code = codes.getOrNull(n) ?: codes.firstOrNull()?.let { if (back) it.second to it.first else it }
+            val a = leg.from.place.ifEmpty { (if (back) toLabel else fromLabel) ?: code?.first.orEmpty() }
+            val b = leg.to?.place?.ifEmpty { null } ?: (if (back) fromLabel else toLabel) ?: code?.second.orEmpty()
+            val legText = lines.subList(leg.from.line, minOf(lines.size, (leg.to?.line ?: leg.from.line) + 1)).joinToString("\n") { it.text }
+            val number = if (kind == FoundKind.FLIGHT) flightIn(legText) ?: flightIn(all).takeIf { n == 0 } else null
+            val title = listOfNotNull(word, number, b.takeIf { it.isNotEmpty() }?.let { "to ${short(it)}" }).joinToString(" ")
+            val date = leg.from.date
+            val arr = leg.to?.time
+            val endDate = (leg.to?.date ?: date)?.let { d -> if (arr != null && d == date && arr < leg.from.time) d.plusDays(1) else d }
+            Found(kind, title, date, leg.from.time, endDate, arr, place = a, ref = ref,
+                notes = listOfNotNull(a.takeIf { it.isNotEmpty() }?.let { "From $it" }, b.takeIf { it.isNotEmpty() }?.let { "To $it" },
+                    if (legs.size > 1) "Part ${n + 1} of ${legs.size}" else null).joinToString(" · "))
         }
     }
 
